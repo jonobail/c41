@@ -1,6 +1,6 @@
 // C41 service worker — network-first with versioned offline app-shell cache fallback.
 // Online reloads always receive the latest deployed files immediately; offline works from cache.
-const CACHE_VERSION = 'c41-v16';
+const CACHE_VERSION = 'c41-v17';
 const SHELL = [
   './',
   'index.html',

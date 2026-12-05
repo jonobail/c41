@@ -3,9 +3,9 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <title>C41 — Analog Film &amp; GPU Darkroom</title>
-  <meta name="description" content="C41 — analog film emulation &amp; GPU photo studio. 51 calibrated film stocks, vintage cameras, tone curves, 8-band HSL, split toning, bilateral denoise &amp; full-res export. Works offline.">
-  <meta name="theme-color" content="#000000">
+  <title>C41</title>
+  <meta name="description" content="C41 — analog film emulation &amp; optical darkroom. 51 calibrated film stocks, 31 vintage cameras, tone curves, 8-band HSL, split toning &amp; full-res export. Runs privately on your device.">
+  <meta name="theme-color" content="#080809">
   <meta name="color-scheme" content="dark">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-capable" content="yes">
@@ -25,11 +25,11 @@
     <header class="topbar">
       <div class="topbar-left">
         <a class="brandmark" href="#top" id="brand-home" aria-label="C41">
-          <img class="brandmark-logo" src="icons/logo-small.svg" alt="" width="24" height="24">
+          <img class="brandmark-logo" src="icons/logo-small.svg" alt="" width="20" height="20">
           <span class="brandmark-word">C41</span>
         </a>
         <button class="icon-btn top-photo-btn" id="btn-import" type="button" aria-label="Open photo" title="Open photo"></button>
-        <button class="icon-btn top-photo-btn" id="btn-live-cam" type="button" aria-label="Live camera" title="Live Film Camera"></button>
+        <button class="icon-btn top-photo-btn" id="btn-live-cam" type="button" aria-label="Camera" title="Camera"></button>
         <div class="tool-group history-group">
           <button class="icon-btn" id="btn-undo" type="button" aria-label="Undo" title="Undo (Ctrl+Z)" disabled></button>
           <button class="icon-btn" id="btn-redo" type="button" aria-label="Redo" title="Redo (Ctrl+Shift+Z)" disabled></button>
@@ -43,12 +43,12 @@
 
       <div class="topbar-tools">
         <div class="tool-group desktop-tools">
-          <button class="icon-btn" id="btn-auto" type="button" aria-label="Auto Develop" title="Smart Auto-Develop (A)" disabled></button>
-          <button class="icon-btn" id="btn-scope" type="button" aria-label="Toggle live scopes" title="Live Scopes (H)" aria-pressed="false" disabled></button>
-          <button class="icon-btn" id="btn-clip" type="button" aria-label="Toggle clipping warnings" title="Highlight/Shadow Clipping (J)" aria-pressed="false" disabled></button>
+          <button class="icon-btn" id="btn-auto" type="button" aria-label="Auto Develop" title="Auto Develop (A)" disabled></button>
+          <button class="icon-btn" id="btn-scope" type="button" aria-label="Toggle live scopes" title="Scopes (H)" aria-pressed="false" disabled></button>
+          <button class="icon-btn" id="btn-clip" type="button" aria-label="Toggle clipping warnings" title="Clipping (J)" aria-pressed="false" disabled></button>
         </div>
-        <button class="icon-btn" id="btn-compare" type="button" aria-label="Split compare" title="Split Compare (C)" aria-pressed="false" disabled></button>
-        <button class="icon-btn mobile-more-btn" id="btn-more" type="button" aria-label="Studio tools" title="Studio tools" disabled></button>
+        <button class="icon-btn" id="btn-compare" type="button" aria-label="Split compare" title="Compare (C)" aria-pressed="false" disabled></button>
+        <button class="icon-btn mobile-more-btn" id="btn-more" type="button" aria-label="More tools" title="More tools" disabled></button>
         <button class="btn btn-accent btn-export" id="btn-save" type="button" disabled>Export</button>
       </div>
     </header>
@@ -59,7 +59,7 @@
         <i></i><i></i><i></i><i></i>
         <span class="grid-horizon"></span>
       </div>
-      <div class="badge-original" id="badge-original" hidden>ORIGINAL</div>
+      <div class="badge-original" id="badge-original" hidden>Original</div>
       <div class="split-handle" id="split-handle" hidden aria-hidden="true"><span class="split-knob"></span></div>
 
       <div class="stage-hud" id="stage-hud" hidden>
@@ -75,33 +75,25 @@
       <section class="empty" id="empty">
         <div class="empty-inner">
           <div class="empty-emblem">
-            <img class="empty-logo" src="icons/logo.svg" alt="" width="88" height="88" aria-hidden="true">
+            <img class="empty-logo" src="icons/logo.svg" alt="" width="48" height="48" aria-hidden="true">
           </div>
-          <h1 class="empty-title">C41 <span class="empty-tag">LAB</span></h1>
-          <p class="empty-sub">Analog film stocks &amp; GPU darkroom. Everything runs privately on your device.</p>
+          <h1 class="empty-title">C41</h1>
+          <p class="empty-sub">Analog film &amp; optical darkroom</p>
 
           <div class="empty-actions">
-            <button class="btn btn-accent btn-hero" id="btn-take" type="button">Live Film Camera</button>
+            <button class="btn btn-accent btn-hero" id="btn-choose" type="button">Open Photo</button>
             <div class="empty-actions-row">
-              <button class="btn btn-surface" id="btn-choose" type="button">Open Photo</button>
-              <button class="btn btn-surface" id="btn-sample" type="button">Sample Photo</button>
+              <button class="btn btn-surface" id="btn-take" type="button">Camera</button>
+              <button class="btn btn-surface" id="btn-sample" type="button">Sample</button>
             </div>
           </div>
 
-          <div class="empty-specs" aria-hidden="true">
-            <span>51 Film Stocks</span>
-            <i>·</i>
-            <span>31 Cameras</span>
-            <i>·</i>
-            <span>Curves &amp; HSL</span>
-            <i>·</i>
-            <span>48 MP Export</span>
-          </div>
+          <p class="empty-drop" aria-hidden="true"><span class="desktop-only">Drop an image anywhere · </span>Private &amp; on-device</p>
         </div>
       </section>
 
       <section class="fatal" id="fatal" hidden>
-        <h2 class="fatal-title" id="fatal-title">Can't start</h2>
+        <h2 class="fatal-title" id="fatal-title">Can’t start</h2>
         <p class="fatal-msg" id="fatal-msg"></p>
       </section>
     </main>
@@ -134,13 +126,12 @@
     <header class="cam-top">
       <button class="icon-btn cam-top-btn" id="cam-close" type="button" aria-label="Close camera"></button>
       <button class="cam-device-pill" id="cam-device-btn" type="button" aria-label="Select camera lens">
-        <span class="cam-live-dot"></span>
         <span class="cam-device-lbl" id="cam-device-lbl">Camera</span>
-        <span class="cam-device-caret">▾</span>
+        <span class="cam-device-caret" aria-hidden="true">▾</span>
       </button>
       <div class="cam-top-actions">
         <button class="icon-btn cam-top-btn" id="cam-grid-btn" type="button" aria-label="Toggle grid" aria-pressed="false"></button>
-        <button class="cam-timer-btn" id="cam-timer-btn" type="button" aria-label="Self timer">OFF</button>
+        <button class="icon-btn cam-top-btn cam-timer-btn" id="cam-timer-btn" type="button" aria-label="Self timer"></button>
         <button class="icon-btn cam-top-btn" id="cam-flash-btn" type="button" aria-label="Toggle flash" aria-pressed="false"></button>
       </div>
     </header>
@@ -148,11 +139,6 @@
     <div class="cam-stage" id="cam-stage">
       <canvas id="cam-view" class="cam-view" aria-label="Live viewfinder"></canvas>
       <div class="cam-grid" id="cam-grid" hidden aria-hidden="true"><i></i><i></i><i></i><i></i></div>
-      <div class="cam-telemetry" id="cam-telemetry">
-        <span id="cam-tel-film">PORTRA 400</span>
-        <span class="cam-tel-sep">·</span>
-        <span id="cam-tel-cam">NEUTRAL</span>
-      </div>
       <div class="cam-countdown" id="cam-countdown" hidden>3</div>
       <div class="cam-flash-fx" id="cam-flash-fx" hidden aria-hidden="true"></div>
 
@@ -162,8 +148,8 @@
         <h2 class="cam-fb-title" id="cam-fb-title">Camera unavailable</h2>
         <p class="cam-fb-msg" id="cam-fb-msg">Allow camera access in your browser settings, or use the system camera.</p>
         <div class="cam-fb-actions">
-          <button class="btn btn-accent" id="cam-fb-native" type="button">Use System Camera</button>
-          <button class="btn btn-surface" id="cam-fb-demo" type="button">Live Demo Feed</button>
+          <button class="btn btn-accent" id="cam-fb-native" type="button">System Camera</button>
+          <button class="btn btn-surface" id="cam-fb-demo" type="button">Demo Feed</button>
         </div>
       </div>
     </div>
@@ -194,8 +180,8 @@
       </div>
 
       <div class="cam-review-bar" id="cam-review-bar" hidden>
-        <button class="btn btn-surface" id="cam-rev-shoot" type="button">Keep Shooting</button>
-        <button class="btn btn-surface" id="cam-rev-edit" type="button">Edit in Lab</button>
+        <button class="btn btn-surface" id="cam-rev-shoot" type="button">Retake</button>
+        <button class="btn btn-surface" id="cam-rev-edit" type="button">Open in Studio</button>
         <button class="btn btn-accent" id="cam-rev-save" type="button">Save</button>
       </div>
     </footer>

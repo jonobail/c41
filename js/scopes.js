@@ -84,8 +84,8 @@ export class ScopeView {
     const g = cv.getContext('2d');
     g.clearRect(0, 0, w, hh);
 
-    // Subtle darkroom reference grid
-    g.strokeStyle = 'rgba(255, 240, 220, 0.08)';
+    // Subtle optical reference grid
+    g.strokeStyle = 'rgba(255, 255, 255, 0.055)';
     g.lineWidth = 1;
     for (let i = 1; i <= 3; i++) {
       const x = Math.round((w * i) / 4) + 0.5;
@@ -111,11 +111,10 @@ export class ScopeView {
 
     const hist = this.lastHist;
     const maxV = Math.max(1, hist.maxVal);
-    const drawCurve = (bins, fill, stroke, lineW = 1.5) => {
+    const drawCurve = (bins, fill, stroke, lineW = 1.25) => {
       g.beginPath();
       g.moveTo(0, hh);
       for (let i = 0; i < 256; i++) {
-        // 3-bin box smoothing for crisp vector feel
         const v = (bins[Math.max(0, i - 1)] + bins[i] * 2 + bins[Math.min(255, i + 1)]) * 0.25;
         const norm = Math.min(1, Math.pow(v / maxV, 0.85));
         const x = (i / 255) * w;
@@ -131,16 +130,16 @@ export class ScopeView {
     if (this.mode === 'rgb') {
       g.save();
       g.globalCompositeOperation = 'screen';
-      drawCurve(hist.r, 'rgba(255, 76, 76, 0.34)', 'rgba(255, 98, 92, 0.85)', 1.2);
-      drawCurve(hist.g, 'rgba(68, 218, 120, 0.32)', 'rgba(84, 232, 136, 0.85)', 1.2);
-      drawCurve(hist.b, 'rgba(72, 148, 255, 0.36)', 'rgba(92, 168, 255, 0.90)', 1.2);
+      drawCurve(hist.r, 'rgba(248, 113, 113, 0.22)', 'rgba(248, 113, 113, 0.8)', 1.1);
+      drawCurve(hist.g, 'rgba(74, 222, 128, 0.20)', 'rgba(74, 222, 128, 0.8)', 1.1);
+      drawCurve(hist.b, 'rgba(96, 165, 250, 0.24)', 'rgba(96, 165, 250, 0.85)', 1.1);
       g.restore();
-      drawCurve(hist.luma, null, 'rgba(245, 238, 228, 0.42)', 1);
+      drawCurve(hist.luma, null, 'rgba(244, 244, 246, 0.35)', 1);
     } else {
       const grad = g.createLinearGradient(0, 0, 0, hh);
-      grad.addColorStop(0, 'rgba(244, 168, 58, 0.55)');
-      grad.addColorStop(1, 'rgba(244, 168, 58, 0.06)');
-      drawCurve(hist.luma, grad, 'rgba(245, 238, 228, 0.9)', 1.5);
+      grad.addColorStop(0, 'rgba(244, 244, 246, 0.26)');
+      grad.addColorStop(1, 'rgba(244, 244, 246, 0.02)');
+      drawCurve(hist.luma, grad, 'rgba(244, 244, 246, 0.88)', 1.3);
     }
   }
 
@@ -177,10 +176,10 @@ export class ScopeView {
 /* ----------------------------------------------------------- ToneCurveEditor */
 
 const CHANNELS = [
-  { id: 'rgb', label: 'RGB', color: '#f4efe8', glow: 'rgba(244, 168, 58, 0.35)' },
-  { id: 'r',   label: 'R',   color: '#ff645c', glow: 'rgba(255, 100, 92, 0.35)' },
-  { id: 'g',   label: 'G',   color: '#52d97c', glow: 'rgba(82, 217, 124, 0.35)' },
-  { id: 'b',   label: 'B',   color: '#56a3ff', glow: 'rgba(86, 163, 255, 0.35)' },
+  { id: 'rgb', label: 'RGB', color: '#f4f4f6' },
+  { id: 'r',   label: 'R',   color: '#f87171' },
+  { id: 'g',   label: 'G',   color: '#4ade80' },
+  { id: 'b',   label: 'B',   color: '#60a5fa' },
 ];
 
 const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
@@ -246,7 +245,7 @@ export class ToneCurveEditor {
       h('div', { class: 'curve-top' }, chanBar, this.resetChBtn),
       h('div', { class: 'curve-stage' }, this.canvas),
       presetBar,
-      h('p', { class: 'curve-hint', text: 'Tap to add point · Drag to shape · Double-tap point to remove' }));
+      h('p', { class: 'curve-hint', text: 'Click to add point · Double-click point to remove' }));
 
     this._bind();
     this._syncChannelBadges();
@@ -404,7 +403,7 @@ export class ToneCurveEditor {
     g.clearRect(0, 0, W, H);
 
     // Inner chart area background
-    g.fillStyle = 'rgba(8, 7, 6, 0.72)';
+    g.fillStyle = '#0b0b0d';
     g.fillRect(pad, pad, w, hh);
 
     // Live histogram backdrop inside the curve box
@@ -416,20 +415,20 @@ export class ToneCurveEditor {
         g.moveTo(pad, pad + hh);
         for (let i = 0; i < 256; i++) {
           const norm = Math.min(1, Math.pow(bins[i] / maxV, 0.85));
-          g.lineTo(pad + (i / 255) * w, pad + hh - norm * hh * 0.86);
+          g.lineTo(pad + (i / 255) * w, pad + hh - norm * hh * 0.84);
         }
         g.lineTo(pad + w, pad + hh);
         g.closePath();
-        g.fillStyle = this.channel === 'rgb' ? 'rgba(244, 232, 214, 0.10)'
-          : this.channel === 'r' ? 'rgba(255, 92, 84, 0.14)'
-            : this.channel === 'g' ? 'rgba(82, 217, 124, 0.14)'
-              : 'rgba(86, 163, 255, 0.16)';
+        g.fillStyle = this.channel === 'rgb' ? 'rgba(255, 255, 255, 0.065)'
+          : this.channel === 'r' ? 'rgba(248, 113, 113, 0.11)'
+            : this.channel === 'g' ? 'rgba(74, 222, 128, 0.11)'
+              : 'rgba(96, 165, 250, 0.12)';
         g.fill();
       }
     }
 
     // 4×4 optical grid
-    g.strokeStyle = 'rgba(255, 236, 210, 0.09)';
+    g.strokeStyle = 'rgba(255, 255, 255, 0.06)';
     g.lineWidth = 1;
     for (let i = 0; i <= 4; i++) {
       const x = Math.round(pad + (w * i) / 4) + 0.5;
@@ -440,8 +439,8 @@ export class ToneCurveEditor {
 
     // Identity diagonal reference line
     g.save();
-    g.setLineDash([5, 5]);
-    g.strokeStyle = 'rgba(255, 236, 210, 0.18)';
+    g.setLineDash([3, 4]);
+    g.strokeStyle = 'rgba(255, 255, 255, 0.15)';
     g.beginPath(); g.moveTo(pad, pad + hh); g.lineTo(pad + w, pad); g.stroke();
     g.restore();
 
@@ -457,19 +456,16 @@ export class ToneCurveEditor {
         if (i === 0) g.moveTo(px, py); else g.lineTo(px, py);
       }
       g.strokeStyle = ch.color;
-      g.globalAlpha = 0.28;
-      g.lineWidth = 1.6;
+      g.globalAlpha = 0.26;
+      g.lineWidth = 1.4;
       g.stroke();
       g.globalAlpha = 1;
     }
 
-    // Active channel curve
+    // Active channel curve (clean crisp vector stroke, zero neon glow)
     const chObj = CHANNELS.find((c) => c.id === this.channel) || CHANNELS[0];
     const pts = this._pts();
     const fn = monotoneCurve(pts);
-    g.save();
-    g.shadowColor = chObj.glow;
-    g.shadowBlur = 10;
     g.beginPath();
     for (let i = 0; i <= 160; i++) {
       const u = i / 160;
@@ -478,19 +474,18 @@ export class ToneCurveEditor {
       if (i === 0) g.moveTo(px, py); else g.lineTo(px, py);
     }
     g.strokeStyle = chObj.color;
-    g.lineWidth = 3;
+    g.lineWidth = 2.2;
     g.stroke();
-    g.restore();
 
     // Control points
     for (let i = 0; i < pts.length; i++) {
       const [px, py] = this._toCanvas(pts[i][0], pts[i][1]);
       const active = i === this._activeIdx || i === this._dragIdx;
       g.beginPath();
-      g.arc(px, py, active ? 9.5 : 7, 0, Math.PI * 2);
-      g.fillStyle = active ? chObj.color : '#161310';
+      g.arc(px, py, active ? 7.5 : 5.5, 0, Math.PI * 2);
+      g.fillStyle = active ? chObj.color : '#0b0b0d';
       g.fill();
-      g.lineWidth = 2.6;
+      g.lineWidth = 2.2;
       g.strokeStyle = chObj.color;
       g.stroke();
     }

@@ -18,7 +18,7 @@ const panelEl = $('panel');
 
 const STORE_KEY = 'c41.state.v3';
 const LEGACY_STORE_KEY = 'c41.state.v2';
-const UI_KEY = 'c41.ui.v3';
+const UI_KEY = 'c41.ui.v4';
 const PROXY_MAX = 2048;
 const PROXY_MIN = 1200;
 const THUMB = 96;
@@ -505,7 +505,7 @@ function fitCanvas() {
   const cw = view.width, ch = view.height;
   if (!cw || !ch || !S.proxy) return;
   const r = stage.getBoundingClientRect();
-  const pad = r.width < 600 ? 6 : 22;
+  const pad = r.width < 600 ? 12 : 32;
   const aw = Math.max(1, r.width - pad * 2), ah = Math.max(1, r.height - pad * 2);
   const k = Math.min(aw / cw, ah / ch);
   const bw = Math.round(cw * k), bh = Math.round(ch * k);
@@ -912,9 +912,8 @@ function syncControls() {
 
 function updateTitle() {
   const f = M.films.getFilm(state.filmId);
-  const filmName = `${f.brand ? f.brand + ' ' : ''}${f.name}`;
   const el = $('title-film');
-  if (el) el.textContent = filmName;
+  if (el) el.textContent = f.name;
   const dot = $('title-dot');
   if (dot && f.swatch?.[0]) dot.style.background = f.swatch[0];
 }
@@ -961,14 +960,13 @@ function buildFilmPane() {
   for (const f of FILMS) {
     const sw = f.swatch && f.swatch.length ? f.swatch : ['#555', '#222'];
     const canvas = mkCanvas(THUMB, THUMB);
+    const meta = [f.brand, f.iso].filter(Boolean).join(' · ');
     const el = h('button', { class: 'card', type: 'button', role: 'radio', dataset: { id: f.id, cat: f.category }, 'aria-label': `${f.brand} ${f.name}` },
       h('span', { class: 'card-thumb' },
         h('span', { class: 'swatch-fill', style: { background: `linear-gradient(150deg, ${sw.join(', ')})` } }),
-        canvas,
-        f.iso ? h('span', { class: 'card-iso', text: String(f.iso) }) : null,
-        h('span', { class: 'card-stripe' }, sw.map((c) => h('i', { style: { background: c } })))),
-      h('span', { class: 'card-brand', text: f.brand || '' }),
-      h('span', { class: 'card-name', text: f.name }));
+        canvas),
+      h('span', { class: 'card-name', text: f.name }),
+      h('span', { class: 'card-brand', text: meta }));
     el.addEventListener('click', () => selectFilm(f.id));
     filmCards.set(f.id, { el, canvas, searchHay: `${f.brand} ${f.name} ${f.iso || ''} ${f.process || ''} ${f.category}`.toLowerCase() });
     cards.append(el);
@@ -1053,11 +1051,9 @@ function buildCameraPane() {
   for (const c of M.cameras.CAMERAS) {
     const el = h('button', { class: 'card cam', type: 'button', role: 'radio', dataset: { id: c.id }, 'aria-label': `${c.brand} ${c.name}`.trim() },
       h('span', { class: 'card-thumb', html: icon(`body-${c.body || 'none'}`) },
-        c.year ? h('span', { class: 'card-year', text: `’${String(c.year).slice(2)}` }) : null,
         c.id !== 'none' ? h('span', { class: 'card-fmt', text: c.badge || FORMAT_LABEL[c.format] || c.format }) : null),
-      h('span', { class: 'card-brand', text: c.brand || '—' }),
       h('span', { class: 'card-name', text: c.name }),
-      h('span', { class: 'card-sub', text: c.lens || 'Neutral' }));
+      h('span', { class: 'card-sub', text: c.lens || c.brand || 'Bypass' }));
     el.addEventListener('click', () => selectCamera(c.id));
     camCards.set(c.id, el);
     cards.append(el);
@@ -1191,14 +1187,14 @@ function buildAdjustPane() {
   };
 
   // ---- 1. LIGHT ----
-  const autoDesktop = h('button', { class: 'btn btn-auto-hero', type: 'button', html: `${icon('wand')}<span>Auto Develop</span>` });
+  const autoDesktop = h('button', { class: 'btn btn-auto-hero', type: 'button', html: `${icon('wand')}<span>Auto</span>` });
   autoDesktop.addEventListener('click', runAutoDevelop);
   const resetDesktop = h('button', { class: 'btn btn-ghost', type: 'button', html: `${icon('reset')}<span>Reset</span>` });
   resetDesktop.addEventListener('click', resetAll);
 
   const autoPill = h('button', { class: 'param-pill param-pill-action', type: 'button' },
     h('span', { class: 'param-pill-lbl', text: 'Auto' }),
-    h('span', { class: 'param-pill-val', text: 'Magic' }));
+    h('span', { class: 'param-pill-val', text: 'Tone' }));
   autoPill.addEventListener('click', runAutoDevelop);
 
   const lightDeck = buildDialDeck({
@@ -1233,9 +1229,7 @@ function buildAdjustPane() {
   subPanes.get('curves').append(ctl.curveEditor.el);
 
   // ---- 3. COLOR (Mobile 3-way sub-switch: Balance / HSL / Split; Desktop: all stacked) ----
-  const wbGrad = 'linear-gradient(90deg, #4b83e6 0%, #28282f 50%, #f5a524 100%)';
-  const tintGrad = 'linear-gradient(90deg, #34d399 0%, #28282f 50%, #ec4899 100%)';
-  const rainbowGrad = 'linear-gradient(90deg, #ff4545, #ffa534, #ffe838, #46d96b, #36d9d9, #4686ff, #9b5cff, #f24db8, #ff4545)';
+  const hueGrad = 'linear-gradient(90deg, rgba(248,113,113,.55), rgba(250,204,21,.55), rgba(74,222,128,.55), rgba(45,212,191,.55), rgba(96,165,250,.55), rgba(192,132,252,.55), rgba(244,114,182,.55), rgba(248,113,113,.55))';
 
   const colorSubDefs = [
     { id: 'wb', label: 'Balance' },
@@ -1262,8 +1256,8 @@ function buildAdjustPane() {
   const wbDeck = buildDialDeck({
     defaultKey: 'warmth',
     items: [
-      { key: 'warmth', label: 'Temperature', short: 'Temp', min: -1, max: 1, format: signed, gradient: wbGrad },
-      { key: 'tint', label: 'Tint', short: 'Tint', min: -1, max: 1, format: signed, gradient: tintGrad },
+      { key: 'warmth', label: 'Temperature', short: 'Temp', min: -1, max: 1, format: signed },
+      { key: 'tint', label: 'Tint', short: 'Tint', min: -1, max: 1, format: signed },
       { key: 'vibrance', label: 'Vibrance', short: 'Vibrance', min: -1, max: 1, format: signed },
       { key: 'saturation', label: 'Saturation', short: 'Sat', min: -1, max: 1, format: signed },
     ],
@@ -1362,9 +1356,9 @@ function buildAdjustPane() {
   const splitDeck = buildDialDeck({
     defaultKey: 'splitShadowAmt',
     items: [
-      { key: 'splitShadowHue', label: 'Shadow Hue', short: 'Sh Hue', min: 0, max: 360, step: 1, bipolar: false, format: degInt, gradient: rainbowGrad, onInputExtra: () => ctl.syncSplitSwatches() },
+      { key: 'splitShadowHue', label: 'Shadow Hue', short: 'Sh Hue', min: 0, max: 360, step: 1, bipolar: false, format: degInt, gradient: hueGrad, onInputExtra: () => ctl.syncSplitSwatches() },
       { key: 'splitShadowAmt', label: 'Shadow Tint', short: 'Sh Tint', min: 0, max: 1, bipolar: false, format: pct },
-      { key: 'splitHighlightHue', label: 'Highlight Hue', short: 'Hi Hue', min: 0, max: 360, step: 1, bipolar: false, format: degInt, gradient: rainbowGrad, onInputExtra: () => ctl.syncSplitSwatches() },
+      { key: 'splitHighlightHue', label: 'Highlight Hue', short: 'Hi Hue', min: 0, max: 360, step: 1, bipolar: false, format: degInt, gradient: hueGrad, onInputExtra: () => ctl.syncSplitSwatches() },
       { key: 'splitHighlightAmt', label: 'Highlight Tint', short: 'Hi Tint', min: 0, max: 1, bipolar: false, format: pct },
       { key: 'splitBalance', label: 'Balance', short: 'Balance', min: -1, max: 1, format: signed },
     ],
@@ -1546,7 +1540,7 @@ function buildEffectsPane() {
     ],
   });
 
-  pane.append(h('div', { class: 'pane-label', text: 'Darkroom Effects' }), fxDeck.el);
+  pane.append(fxDeck.el);
   syncDateOpts();
   ctl.syncDatePill();
 }
@@ -1773,7 +1767,7 @@ function initStageGestures() {
     setZoom(S.zoom * (e.deltaY < 0 ? 1.15 : 1 / 1.15));
   }, { passive: false });
 
-  $('split-handle').append(h('span', { class: 'split-tag l', text: 'BEFORE' }), h('span', { class: 'split-tag r', text: 'AFTER' }));
+  $('split-handle').append(h('span', { class: 'split-tag l', text: 'Original' }), h('span', { class: 'split-tag r', text: 'Edited' }));
 
   cmp.innerHTML = icon('compare');
   cmp.disabled = true;
@@ -2423,6 +2417,7 @@ function closeLiveCamera() {
 function initLiveCameraUi() {
   $('cam-close').innerHTML = icon('close');
   $('cam-grid-btn').innerHTML = icon('grid');
+  $('cam-timer-btn').innerHTML = icon('timer');
   $('cam-flash-btn').innerHTML = icon('flash');
   $('cam-flip-btn').innerHTML = icon('flipCam');
   $('cam-roll-empty').innerHTML = icon('image');
@@ -2440,7 +2435,8 @@ function initLiveCameraUi() {
   $('cam-timer-btn').addEventListener('click', () => {
     CAM.timerSec = CAM.timerSec === 0 ? 3 : CAM.timerSec === 3 ? 10 : 0;
     const b = $('cam-timer-btn');
-    b.textContent = CAM.timerSec ? `${CAM.timerSec}s` : 'OFF';
+    if (CAM.timerSec) b.textContent = `${CAM.timerSec}s`;
+    else b.innerHTML = icon('timer');
     b.classList.toggle('is-on', CAM.timerSec > 0);
   });
 
@@ -2655,10 +2651,9 @@ async function boot() {
   S.renderer.onContextRestored?.(() => { resendAll(); });
   view.addEventListener('webglcontextlost', () => toast('Graphics reset — restoring…'));
 
-  // Default live scope: ON on desktop (>= 900px), OFF on mobile so photo stays pure & unobstructed
+  // Default live scope: OFF everywhere so the photo canvas starts pure & unobstructed
   const ui = loadUi();
-  const isWide = window.innerWidth >= 900;
-  S.scopeOn = ui.scopeOn !== undefined ? !!ui.scopeOn : isWide;
+  S.scopeOn = ui.scopeOn !== undefined ? !!ui.scopeOn : false;
   $('btn-scope').setAttribute('aria-pressed', String(S.scopeOn));
   S.scope = new ScopeView({
     mode: ui.scopeMode || 'rgb',
