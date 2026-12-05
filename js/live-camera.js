@@ -1,5 +1,5 @@
 // C41 — Real-time device camera manager (getUserMedia, physical lens/device enumeration,
-// switching, torch/flash, front-camera mirroring, and full-sensor capture).
+// switching, torch/flash, continuous AF/AE, tap-to-focus, and zero-shutter-lag frame capture).
 
 const labelForDevice = (dev, idx) => {
   const raw = (dev.label || '').trim();
@@ -58,15 +58,15 @@ export class LiveCamera {
       throw new Error('camera-unavailable');
     }
 
-    const attempts = [];
-    if (deviceId) {
-      attempts.push({ video: { deviceId: { exact: deviceId }, width: { ideal: 1920 }, height: { ideal: 1080 } }, audio: false });
-      attempts.push({ video: { deviceId: { exact: deviceId } }, audio: false });
-    } else {
-      attempts.push({ video: { facingMode: { ideal: facingMode }, width: { ideal: 1920 }, height: { ideal: 1080 } }, audio: false });
-      attempts.push({ video: { facingMode }, audio: false });
-      attempts.push({ video: true, audio: false });
-    }
+    // Request crisp high-res 4:3 sensor readout first (avoids 16:9 crop & enables sharp
+    // zero-shutter-lag frame grabs without slow ImageCapture.takePhoto() ISP switching).
+    const baseTarget = deviceId ? { deviceId: { exact: deviceId } } : { facingMode: { ideal: facingMode } };
+    const attempts = [
+      { video: { ...baseTarget, width: { ideal: 2560 }, height: { ideal: 1920 }, frameRate: { ideal: 30 } }, audio: false },
+      { video: { ...baseTarget, width: { ideal: 1920 }, height: { ideal: 1440 } }, audio: false },
+      { video: { ...baseTarget }, audio: false },
+    ];
+    if (!deviceId) attempts.push({ video: true, audio: false });
 
     let stream = null;
     let lastErr = null;
@@ -94,6 +94,9 @@ export class LiveCamera {
     this.torchSupported = !!caps.torch;
     this.torchOn = false;
 
+    // Engage continuous hardware autofocus, auto-exposure, and white balance when supported
+    this._enableContinuousOptics(caps);
+
     this.video.srcObject = stream;
     await new Promise((resolve, reject) => {
       const onReady = () => { cleanup(); resolve(); };
@@ -109,13 +112,50 @@ export class LiveCamera {
     try { await this.video.play(); } catch { /* autoplay already active */ }
 
     await this.refreshDevices();
-    // If activeDeviceId matches a front camera by label, mirror automatically
     const activeDev = this.devices.find((d) => d.deviceId === this.activeDeviceId);
     if (activeDev && inferFacing(activeDev) === 'user') {
       this.facingMode = 'user';
       this.mirrored = true;
     }
     return this.info();
+  }
+
+  _enableContinuousOptics(caps) {
+    if (!this.track?.applyConstraints || !caps) return;
+    const adv = {};
+    if (Array.isArray(caps.focusMode) && caps.focusMode.includes('continuous')) adv.focusMode = 'continuous';
+    if (Array.isArray(caps.exposureMode) && caps.exposureMode.includes('continuous')) adv.exposureMode = 'continuous';
+    if (Array.isArray(caps.whiteBalanceMode) && caps.whiteBalanceMode.includes('continuous')) adv.whiteBalanceMode = 'continuous';
+    if (Object.keys(adv).length) {
+      this.track.applyConstraints({ advanced: [adv] }).catch(() => {});
+    }
+  }
+
+  /** Tap-to-focus at normalized [0..1, 0..1] viewfinder coordinates when supported by hardware. */
+  async focusAt(nx, ny) {
+    if (!this.track?.applyConstraints || this.isDemo) return false;
+    const caps = this.track.getCapabilities?.() || {};
+    const adv = {};
+    if (caps.pointsOfInterest) {
+      adv.pointsOfInterest = [{ x: Math.max(0, Math.min(1, nx)), y: Math.max(0, Math.min(1, ny)) }];
+    }
+    if (Array.isArray(caps.focusMode)) {
+      if (caps.focusMode.includes('single-shot')) adv.focusMode = 'single-shot';
+      else if (caps.focusMode.includes('continuous')) adv.focusMode = 'continuous';
+    }
+    if (!Object.keys(adv).length) return false;
+    try {
+      await this.track.applyConstraints({ advanced: [adv] });
+      // Return smoothly to continuous AF after locking on the tapped subject
+      if (adv.focusMode === 'single-shot' && caps.focusMode?.includes('continuous')) {
+        setTimeout(() => {
+          if (this.track) this.track.applyConstraints({ advanced: [{ focusMode: 'continuous' }] }).catch(() => {});
+        }, 1800);
+      }
+      return true;
+    } catch {
+      return false;
+    }
   }
 
   async refreshDevices() {
@@ -147,7 +187,6 @@ export class LiveCamera {
       return this.info();
     }
     const nextFacing = this.facingMode === 'user' ? 'environment' : 'user';
-    // Try finding an enumerated device with the opposite facing first
     const match = this.devices.find((d) => d.deviceId !== this.activeDeviceId && d.facing === nextFacing)
       || this.devices.find((d) => d.deviceId !== this.activeDeviceId);
     if (match && match.facing === nextFacing) {
@@ -170,42 +209,47 @@ export class LiveCamera {
   }
 
   /**
-   * Capture a full-resolution photo File from the live stream.
-   * Uses ImageCapture.takePhoto() for full sensor resolution when available,
-   * falling back cleanly to the live video frame (respecting front-camera mirror).
+   * Synchronously lock the exact current viewfinder frame onto an offscreen canvas (0ms shutter lag).
+   * Avoids `ImageCapture.takePhoto()`, which triggers a 500–1200ms ISP mode switch, AF re-sweep,
+   * unintended auto-flash, and hand-drop motion blur after the shutter is pressed.
    */
-  async captureFile() {
+  grabSnapshotCanvas() {
     if (this.isDemo && this._demoCanvas) {
-      const blob = await new Promise((res) => this._demoCanvas.toBlob(res, 'image/jpeg', 0.95));
-      return new File([blob], `C41_live_${Date.now()}.jpg`, { type: 'image/jpeg', lastModified: Date.now() });
-    }
-
-    // Try full-sensor ImageCapture when not mirrored (most rear cameras)
-    if (this.track && !this.mirrored && typeof window.ImageCapture === 'function') {
-      try {
-        const cap = new window.ImageCapture(this.track);
-        if (typeof cap.takePhoto === 'function') {
-          const blob = await cap.takePhoto();
-          if (blob && blob.size > 4096) {
-            return new File([blob], `C41_cam_${Date.now()}.jpg`, { type: blob.type || 'image/jpeg', lastModified: Date.now() });
-          }
-        }
-      } catch { /* fallback to video frame */ }
+      const w = this._demoCanvas.width, h = this._demoCanvas.height;
+      const c = document.createElement('canvas');
+      c.width = w; c.height = h;
+      const g = c.getContext('2d');
+      if (this.mirrored) { g.translate(w, 0); g.scale(-1, 1); }
+      g.drawImage(this._demoCanvas, 0, 0, w, h);
+      return c;
     }
 
     const w = this.video.videoWidth, h = this.video.videoHeight;
     if (!(w > 0 && h > 0)) throw new Error('no-video-frame');
     const c = document.createElement('canvas');
-    c.width = w; c.height = h;
+    c.width = w;
+    c.height = h;
     const g = c.getContext('2d');
     if (this.mirrored) {
       g.translate(w, 0);
       g.scale(-1, 1);
     }
     g.drawImage(this.video, 0, 0, w, h);
-    const blob = await new Promise((res) => c.toBlob(res, 'image/jpeg', 0.96));
-    c.width = c.height = 0;
+    return c;
+  }
+
+  /** Encode an already-captured snapshot canvas into a JPEG File and free the canvas. */
+  async canvasToFile(canvas) {
+    const blob = await new Promise((res) => canvas.toBlob(res, 'image/jpeg', 0.96));
+    canvas.width = canvas.height = 0;
+    if (!blob) throw new Error('capture-encode-failed');
     return new File([blob], `C41_cam_${Date.now()}.jpg`, { type: 'image/jpeg', lastModified: Date.now() });
+  }
+
+  /** Capture a photo File immediately from the current live frame. */
+  async captureFile() {
+    const snap = this.grabSnapshotCanvas();
+    return this.canvasToFile(snap);
   }
 
   /** Animated procedural live feed fallback (for desktops/environments with no webcam). */

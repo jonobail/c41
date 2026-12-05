@@ -1872,6 +1872,24 @@ button {
   color: var(--accent-ink);
 }
 
+.cam-focus-ring {
+  position: absolute;
+  width: 46px; height: 46px;
+  margin: -23px 0 0 -23px;
+  border-radius: 5px;
+  border: 1px solid rgba(255, 255, 255, 0.9);
+  box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.35);
+  pointer-events: none;
+  z-index: 5;
+  transform: scale(1.26);
+  opacity: 0;
+  transition: transform .18s var(--ease), opacity .18s;
+}
+.cam-focus-ring.is-active {
+  transform: scale(1);
+  opacity: 1;
+}
+
 .cam-countdown {
   position: absolute;
   inset: 0;
@@ -1886,13 +1904,15 @@ button {
 .cam-flash-fx {
   position: absolute;
   inset: 0;
-  background: #ffffff;
+  background: #000000;
   opacity: 0;
   pointer-events: none;
   z-index: 7;
-  transition: opacity .18s ease-out;
+  transition: opacity .11s ease-out;
 }
-.cam-flash-fx.is-pop { opacity: 0.9; transition: none; }
+.cam-flash-fx.is-flash { background: #ffffff; }
+.cam-flash-fx.is-pop { opacity: 0.82; transition: none; }
+.cam-flash-fx.is-flash.is-pop { opacity: 0.9; transition: none; }
 
 .cam-fallback {
   position: relative;
@@ -1912,11 +1932,13 @@ button {
 .cam-dock {
   min-width: 0;
   max-width: 100%;
+  min-height: calc(148px + var(--sab));
   background: #080809;
   border-top: 1px solid var(--line);
   padding: 8px var(--sar) calc(var(--sab) + 14px) var(--sal);
   display: flex;
   flex-direction: column;
+  justify-content: center;
   gap: 10px;
   z-index: 5;
 }

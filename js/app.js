@@ -2028,13 +2028,18 @@ const CAM = {
   mode: 'film',        // 'film' | 'camera' | 'ev'
   timerSec: 0,         // 0 | 3 | 10
   gridOn: false,
+  wantTorch: false,
+  lastVidTime: -1,
+  lastRenderKey: '',
+  focusTimer: 0,
+  flashTimer: 0,
   lutKey: '',
   curveKey: '',
   layoutKey: '',
   layout: null,
   frame: null,
   evSlider: null,
-  roll: [],            // [{ file, thumbUrl }]
+  roll: [],            // [{ file, filePromise, thumbUrl }]
   lastShot: null,
 };
 
@@ -2052,7 +2057,7 @@ function camSyncDevices() {
   if (lbl) lbl.textContent = info.activeLabel || 'Camera';
 
   const flBtn = $('cam-flash-btn');
-  if (flBtn) flBtn.setAttribute('aria-pressed', String(info.torchOn || state.flashOn));
+  if (flBtn) flBtn.setAttribute('aria-pressed', String(info.torchSupported ? (CAM.wantTorch || info.torchOn) : state.flashOn));
 
   const pills = $('cam-lens-pills');
   if (!pills) return;
@@ -2243,13 +2248,19 @@ function camEnsureAssets(vw, vh) {
   }
 }
 
-function camTick() {
-  if (!CAM.open) return;
-  CAM.raf = requestAnimationFrame(camTick);
-  if (CAM.frozen || !CAM.live?.ready || !CAM.renderer) return;
-
+function camRenderFrame(force = false) {
+  if (!CAM.live?.ready || !CAM.renderer) return false;
   const vw = CAM.live.width, vh = CAM.live.height;
-  if (!(vw > 0 && vh > 0)) return;
+  if (!(vw > 0 && vh > 0)) return false;
+
+  const vidTime = CAM.live.isDemo ? performance.now() : (CAM.live.video?.currentTime ?? -1);
+  const rKey = `${vw}x${vh}|${state.filmId}|${state.cameraId}:${state.camMasks?.[state.cameraId] || ''}|${state.exposure.toFixed(3)}|${state.flashOn}|${state.gel}|${state.cropOn}|${CAM.live.mirrored}`;
+  if (!force && !CAM.live.isDemo && vidTime === CAM.lastVidTime && rKey === CAM.lastRenderKey && CAM.fitted) {
+    return false;
+  }
+  CAM.lastVidTime = vidTime;
+  CAM.lastRenderKey = rKey;
+
   const c = camera();
   const needsMip = !!(c.grid || c.fisheye);
   CAM.renderer.updateLiveSource(CAM.live.source, needsMip);
@@ -2276,6 +2287,14 @@ function camTick() {
     CAM.fitted = true;
     fitCamCanvas();
   }
+  return true;
+}
+
+function camTick() {
+  if (!CAM.open) return;
+  CAM.raf = requestAnimationFrame(camTick);
+  if (CAM.frozen) return;
+  camRenderFrame(false);
 }
 
 function camSyncRollThumb() {
@@ -2283,7 +2302,7 @@ function camSyncRollThumb() {
   if (!btn) return;
   const last = CAM.roll[CAM.roll.length - 1];
   btn.disabled = !last;
-  if (last) {
+  if (last && last.thumbUrl) {
     img.src = last.thumbUrl;
     img.hidden = false;
     empty.hidden = true;
@@ -2296,13 +2315,28 @@ function camSyncRollThumb() {
   }
 }
 
+async function resolveShotFile(shot) {
+  if (!shot) return null;
+  if (shot.file) return shot.file;
+  if (shot.filePromise) return shot.filePromise;
+  return null;
+}
+
 function camSetReviewMode(on) {
   CAM.frozen = on;
   $('cam-shutter-bar').hidden = on;
   $('cam-picker').hidden = on;
   $('cam-review-bar').hidden = !on;
+  const fr = $('cam-focus-ring');
+  if (fr && on) { fr.classList.remove('is-active'); fr.hidden = true; }
   const lp = $('cam-lens-pills');
   if (lp && CAM.live?.devices?.length > 1) lp.hidden = on;
+  if (!on) {
+    CAM.lastVidTime = -1;
+    if (CAM.wantTorch && CAM.live?.torchSupported && !CAM.live.torchOn) {
+      CAM.live.setTorch(true).catch(() => {});
+    }
+  }
   requestAnimationFrame(fitCamCanvas);
 }
 
@@ -2319,32 +2353,53 @@ async function camShoot() {
         await new Promise((r) => setTimeout(r, 1000));
       }
       cd.hidden = true;
+      if (!CAM.open || !CAM.live?.ready) return;
     }
 
-    // Crisp shutter flash + haptic tap
-    navigator.vibrate?.(15);
+    // 1. Synchronously lock the exact live video frame at t = 0ms (0ms shutter lag, no WebGL readback stall)
+    const snapCanvas = CAM.live.grabSnapshotCanvas();
+
+    // 2. Freeze viewfinder immediately on this exact moment before any async work
+    camSetReviewMode(true);
+    if (CAM.live.torchOn) CAM.live.setTorch(false).catch(() => {});
+
+    // 3. Instant mechanical shutter blink (or white flash when flash is active) + subtle haptic
+    navigator.vibrate?.(12);
     const fx = $('cam-flash-fx');
+    const flashActive = !!(CAM.wantTorch || state.flashOn);
+    clearTimeout(CAM.flashTimer);
+    fx.classList.toggle('is-flash', flashActive);
     fx.hidden = false;
     fx.classList.add('is-pop');
-    requestAnimationFrame(() => requestAnimationFrame(() => fx.classList.remove('is-pop')));
-    setTimeout(() => { fx.hidden = true; }, 220);
+    void fx.offsetWidth;
+    requestAnimationFrame(() => fx.classList.remove('is-pop'));
+    CAM.flashTimer = setTimeout(() => { fx.hidden = true; }, 140);
 
-    // Grab a quick developed thumbnail straight from the live WebGL2 viewfinder canvas
-    const cv = $('cam-view');
-    const tc = mkCanvas(96, 96);
-    const s = Math.min(cv.width, cv.height);
-    tc.getContext('2d').drawImage(cv, (cv.width - s) / 2, (cv.height - s) / 2, s, s, 0, 0, 96, 96);
-    const thumbUrl = tc.toDataURL('image/jpeg', 0.78);
-    releaseCanvas(tc);
-
-    const file = await CAM.live.captureFile();
-    const shot = { file, thumbUrl };
+    // 4. Defer thumbnail & JPEG encoding until after the browser paints the shutter flash & freeze
+    const shot = { file: null, filePromise: null, thumbUrl: '' };
     CAM.roll.push(shot);
     CAM.lastShot = shot;
-    camSyncRollThumb();
-    camSetReviewMode(true);
+    shot.filePromise = new Promise((resolve, reject) => {
+      setTimeout(() => {
+        try {
+          const tc = mkCanvas(96, 96);
+          const s = Math.min(snapCanvas.width, snapCanvas.height);
+          tc.getContext('2d').drawImage(snapCanvas, (snapCanvas.width - s) / 2, (snapCanvas.height - s) / 2, s, s, 0, 0, 96, 96);
+          shot.thumbUrl = tc.toDataURL('image/jpeg', 0.78);
+          releaseCanvas(tc);
+          camSyncRollThumb();
+          CAM.live.canvasToFile(snapCanvas).then((f) => {
+            shot.file = f;
+            resolve(f);
+          }, reject);
+        } catch (err) {
+          reject(err);
+        }
+      }, 0);
+    });
   } catch (e) {
     console.error('[C41] live capture failed', e);
+    camSetReviewMode(false);
     toast('Couldn’t capture photo.', { tone: 'error' });
   } finally {
     CAM.capturing = false;
@@ -2373,6 +2428,7 @@ async function openLiveCamera({ demo = false } = {}) {
     }
   }
   CAM.lutKey = ''; CAM.curveKey = ''; CAM.layoutKey = '';
+  CAM.lastVidTime = -1; CAM.lastRenderKey = ''; CAM.wantTorch = false;
   camBuildStrip();
   camSyncTelemetry();
   camSyncRollThumb();
@@ -2442,22 +2498,26 @@ function initLiveCameraUi() {
 
   $('cam-flash-btn').addEventListener('click', async () => {
     if (CAM.live?.torchSupported) {
-      const on = await CAM.live.setTorch(!CAM.live.torchOn);
-      $('cam-flash-btn').setAttribute('aria-pressed', String(on));
+      CAM.wantTorch = !CAM.wantTorch;
+      const on = await CAM.live.setTorch(!CAM.frozen && CAM.wantTorch);
+      CAM.wantTorch = on || (CAM.frozen && CAM.wantTorch);
+      $('cam-flash-btn').setAttribute('aria-pressed', String(CAM.wantTorch));
     } else {
       state.flashOn = !state.flashOn;
       ctl.flashOn?.set(state.flashOn);
       saveState();
       $('cam-flash-btn').setAttribute('aria-pressed', String(state.flashOn));
-      toast(state.flashOn ? 'Camera Flash emulation ON' : 'Camera Flash OFF', { duration: 1500 });
+      toast(state.flashOn ? 'Flash look ON' : 'Flash look OFF', { duration: 1400 });
     }
   });
 
   $('cam-flip-btn').addEventListener('click', async () => {
     if (!CAM.live) return;
     try {
+      CAM.wantTorch = false;
       await CAM.live.flipFacing();
       CAM.layoutKey = '';
+      CAM.lastVidTime = -1;
       camSyncDevices();
     } catch {
       toast('Couldn’t flip camera.', { tone: 'error' });
@@ -2471,13 +2531,51 @@ function initLiveCameraUi() {
     });
   }
 
-  $('cam-shutter').addEventListener('click', camShoot);
+  // Fire shutter immediately on pointerdown (saves ~100ms of finger-release delay);
+  // keep keyboard click (e.detail === 0) accessible.
+  $('cam-shutter').addEventListener('pointerdown', (e) => {
+    if (e.button > 0) return;
+    e.preventDefault();
+    camShoot();
+  });
+  $('cam-shutter').addEventListener('click', (e) => {
+    if (e.detail === 0) camShoot();
+  });
+
+  // Tap viewfinder to focus hardware lens at tapped coordinates
+  $('cam-stage').addEventListener('pointerdown', (e) => {
+    if (!CAM.open || CAM.frozen || e.button > 0) return;
+    if (e.target.closest('.cam-lens-pills, .cam-fallback, button')) return;
+    const cv = $('cam-view');
+    const cr = cv.getBoundingClientRect();
+    if (!cr.width || !cr.height) return;
+    if (e.clientX < cr.left || e.clientX > cr.right || e.clientY < cr.top || e.clientY > cr.bottom) return;
+    const nx = (e.clientX - cr.left) / cr.width;
+    const ny = (e.clientY - cr.top) / cr.height;
+    const sr = $('cam-stage').getBoundingClientRect();
+    const ring = $('cam-focus-ring');
+    if (ring) {
+      clearTimeout(CAM.focusTimer);
+      ring.style.left = `${e.clientX - sr.left}px`;
+      ring.style.top = `${e.clientY - sr.top}px`;
+      ring.hidden = false;
+      ring.classList.remove('is-active');
+      void ring.offsetWidth;
+      ring.classList.add('is-active');
+      CAM.focusTimer = setTimeout(() => {
+        ring.classList.remove('is-active');
+        setTimeout(() => { if (!ring.classList.contains('is-active')) ring.hidden = true; }, 180);
+      }, 900);
+    }
+    CAM.live?.focusAt?.(CAM.live.mirrored ? 1 - nx : nx, ny);
+  });
 
   $('cam-roll-btn').addEventListener('click', async () => {
     const shot = CAM.roll[CAM.roll.length - 1];
     if (!shot) return;
     closeLiveCamera();
-    await importFile(shot.file);
+    const file = await resolveShotFile(shot);
+    if (file) await importFile(file);
   });
 
   $('cam-rev-shoot').addEventListener('click', () => camSetReviewMode(false));
@@ -2485,14 +2583,16 @@ function initLiveCameraUi() {
   $('cam-rev-edit').addEventListener('click', async () => {
     const shot = CAM.lastShot;
     closeLiveCamera();
-    if (shot) await importFile(shot.file);
+    const file = await resolveShotFile(shot);
+    if (file) await importFile(file);
   });
 
   $('cam-rev-save').addEventListener('click', async () => {
     const shot = CAM.lastShot;
     closeLiveCamera();
-    if (shot) {
-      await importFile(shot.file);
+    const file = await resolveShotFile(shot);
+    if (file) {
+      await importFile(file);
       startExport({ fmt: 'jpeg', quality: 92, maxEdge: 0, keepExif: true });
     }
   });
